@@ -1,0 +1,1051 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>台灣都市傳說與人口範圍地圖 | 怪談檔案</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: 導入手寫感與易讀的繁體中文字體 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
+  <!-- Leaflet CSS (用於精準台灣地理座標與縮放) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <!-- JSZip (用於在瀏覽器端直接解壓縮 COUNTY_MOI_1140318_.zip) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" crossorigin=""></script>
+
+  <style>
+    :root {
+      --ink-color: #1e293b;
+      --paper-bg: #fcfbf9;
+      --sketch-border: 2.5px solid #1e293b;
+    }
+
+    body {
+      font-family: 'Zen Maru Gothic', 'Noto Sans TC', 'Inter', sans-serif;
+      background-color: var(--paper-bg);
+      color: var(--ink-color);
+      /* 微妙的紙張網格紋理 */
+      background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+
+    /* 手繪不規則邊框效果 (呼應草圖線條) */
+    .sketch-box {
+      border: 2.5px solid #1e293b;
+      border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px;
+      box-shadow: 4px 4px 0px rgba(30, 41, 59, 0.85);
+      background-color: #ffffff;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .sketch-box-sm {
+      border: 2px solid #1e293b;
+      border-radius: 12px 24px 14px 20px / 20px 14px 24px 12px;
+      box-shadow: 3px 3px 0px rgba(30, 41, 59, 0.85);
+      background-color: #ffffff;
+    }
+
+    .sketch-box:hover {
+      transform: translate(-1px, -1px);
+      box-shadow: 6px 6px 0px rgba(30, 41, 59, 0.9);
+    }
+
+    .sketch-divider {
+      border-bottom: 2.5px solid #1e293b;
+      border-radius: 50% 20% / 10% 40%;
+    }
+
+    /* 自訂手繪風地圖濾鏡，讓 Leaflet 地圖呈現素描/線稿感 */
+    .leaflet-tile-pane.sketch-filter {
+      filter: grayscale(85%) contrast(112%) brightness(102%);
+      opacity: 0.92;
+    }
+
+    /* 暈染範圍動畫 (呼應草圖上的綠、藍、紅水彩圈) */
+    @keyframes pulse-aura {
+      0%, 100% { transform: scale(1); opacity: 0.45; }
+      50% { transform: scale(1.04); opacity: 0.65; }
+    }
+
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-left: 1px solid #cbd5e1;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #64748b;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+
+    /* 滑桿自訂樣式 (呼應右側草圖下方的橫條控制桿) */
+    input[type=range].sketch-slider {
+      -webkit-appearance: none;
+      width: 100%;
+      background: transparent;
+    }
+    input[type=range].sketch-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      height: 26px;
+      width: 26px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 2.5px solid #1e293b;
+      cursor: pointer;
+      margin-top: -10px;
+      box-shadow: 2px 2px 0px #1e293b;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231e293b' stroke-width='2.5'%3E%3Ccircle cx='12' cy='9' r='4'/%3E%3Cpath d='M6 20c0-3.5 3-5 6-5s6 1.5 6 5'/%3E%3C/svg%3E");
+      background-size: 18px;
+      background-repeat: no-repeat;
+      background-position: center;
+    }
+    input[type=range].sketch-slider::-webkit-slider-runnable-track {
+      width: 100%;
+      height: 6px;
+      cursor: pointer;
+      background: #1e293b;
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col overflow-x-hidden">
+
+  <!-- 頂部手繪標題欄 -->
+  <header class="w-full border-b-[3px] border-slate-800 bg-white/95 backdrop-blur-sm px-4 py-3 flex flex-wrap items-center justify-between gap-3 z-30 sticky top-0">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 sketch-box-sm flex items-center justify-center bg-amber-100 font-bold text-xl select-none">
+        👻
+      </div>
+      <div>
+        <h1 class="text-xl md:text-2xl font-bold tracking-wider text-slate-900 flex items-center gap-2">
+          台灣都市傳說與人口範圍地圖
+          <span class="text-xs font-semibold px-2 py-0.5 bg-slate-800 text-white rounded-full">怪談檔案庫</span>
+        </h1>
+        <p class="text-xs text-slate-600 hidden sm:block">點擊地圖影響圈或右側故事卡片，探索台灣各地靈異傳說與波及人口規模</p>
+      </div>
+    </div>
+
+    <!-- 數據匯入/檢視切換按鈕 -->
+    <div class="flex items-center gap-2">
+      <!-- 內政部 COUNTY_MOI ZIP/GML 圖資上傳按鈕 -->
+      <label class="sketch-box-sm px-3 py-1.5 text-sm font-bold bg-sky-100 hover:bg-sky-200 active:translate-y-0.5 flex items-center gap-1.5 cursor-pointer">
+        <span>📂</span> 載入 COUNTY_MOI ZIP/GML
+        <input id="gmlFileInput" type="file" accept=".zip,.gml,.xml" class="hidden" />
+      </label>
+      <button id="btnToggleDataModal" class="sketch-box-sm px-3 py-1.5 text-sm font-bold bg-slate-100 hover:bg-amber-100 active:translate-y-0.5 flex items-center gap-1.5 cursor-pointer">
+        <span>📄</span> 檢視 / 貼上 CSV・JSON
+      </button>
+      <button id="btnResetMap" class="sketch-box-sm px-3 py-1.5 text-sm font-bold bg-emerald-50 hover:bg-emerald-100 active:translate-y-0.5 cursor-pointer">
+        🧭 重置視角
+      </button>
+    </div>
+  </header>
+
+  <!-- 主工作區：左右分欄 (還原第二張草圖架構) -->
+  <main class="flex-1 flex flex-col lg:flex-row w-full max-w-[1600px] mx-auto overflow-hidden">
+
+    <!-- 左側區塊：互動地圖與浮動資訊框 (佔比約 58%) -->
+    <section class="relative w-full lg:w-[58%] h-[55vh] lg:h-[calc(100vh-70px)] border-b-[3px] lg:border-b-0 lg:border-r-[3px] border-slate-800 bg-[#f4f1ea]">
+      <!-- 地圖容器 -->
+      <div id="taiwanMap" class="w-full h-full z-10"></div>
+
+      <!-- 地圖底圖切換器 (街道道路 / 素描手繪 / 衛星地形) -->
+      <div class="absolute top-4 right-14 z-20 flex items-center gap-1.5 bg-white/95 p-1.5 sketch-box-sm">
+        <button id="btnLayerStreet" onclick="switchMapStyle('street')" class="px-2.5 py-1 text-xs font-bold rounded bg-slate-800 text-white cursor-pointer transition">
+          🛣️ 街道道路
+        </button>
+        <button id="btnLayerSketch" onclick="switchMapStyle('sketch')" class="px-2.5 py-1 text-xs font-bold rounded hover:bg-slate-200 text-slate-800 cursor-pointer transition">
+          ✏️ 素描風
+        </button>
+        <button id="btnLayerSat" onclick="switchMapStyle('satellite')" class="px-2.5 py-1 text-xs font-bold rounded hover:bg-slate-200 text-slate-800 cursor-pointer transition">
+          🛰️ 衛星地形
+        </button>
+      </div>
+
+      <!-- 左上角手繪圖例 (Legend) -->
+      <div class="absolute top-4 left-4 z-20 sketch-box-sm p-3 bg-white/95 max-w-[210px] pointer-events-auto">
+        <div class="text-xs font-bold border-b-2 border-slate-800 pb-1 mb-2 flex items-center justify-between">
+          <span>影響人口範圍圖例</span>
+          <span>●</span>
+        </div>
+        <ul class="space-y-1.5 text-xs font-medium">
+          <li class="flex items-center gap-2">
+            <span class="w-4 h-4 rounded-full inline-block border-2 border-slate-800" style="background-color: rgba(185, 80, 80, 0.55);"></span>
+            <span>高波及 (&gt; 50萬人)</span>
+          </li>
+          <li class="flex items-center gap-2">
+            <span class="w-4 h-4 rounded-full inline-block border-2 border-slate-800" style="background-color: rgba(95, 145, 130, 0.55);"></span>
+            <span>中波及 (10萬~50萬人)</span>
+          </li>
+          <li class="flex items-center gap-2">
+            <span class="w-4 h-4 rounded-full inline-block border-2 border-slate-800" style="background-color: rgba(110, 145, 185, 0.55);"></span>
+            <span>區域性 (&lt; 10萬人)</span>
+          </li>
+        </ul>
+      </div>
+
+      <!-- 地圖上的浮動資訊小框 (還原草圖中央偏右的方形文字框) -->
+      <div id="mapFloatingCard" class="absolute bottom-5 left-4 right-4 sm:left-auto sm:right-5 sm:w-80 z-20 sketch-box p-4 bg-white/95 transition-all duration-300">
+        <div class="flex items-start justify-between gap-2 border-b-2 border-slate-800 pb-2 mb-2">
+          <div>
+            <span id="floatRegionTag" class="inline-block text-[11px] font-bold px-2 py-0.5 bg-slate-800 text-white rounded mb-1">全台總覽</span>
+            <h2 id="floatTitle" class="text-lg font-bold leading-tight">請選擇一則都市傳說</h2>
+          </div>
+          <div id="floatColorBadge" class="w-6 h-6 rounded-full border-2 border-slate-800 shrink-0 bg-emerald-200"></div>
+        </div>
+        <p id="floatSummary" class="text-xs text-slate-700 leading-relaxed mb-3 line-clamp-3">
+          點擊地圖上的彩色暈染圈，或從右側「ストーリー (故事)」列表點選項目，即可檢視該傳說的發源地與影響人口半徑。
+        </p>
+        <div class="grid grid-cols-2 gap-2 text-xs bg-slate-100 p-2 rounded-lg border border-slate-300">
+          <div>
+            <span class="text-slate-500 block">影響半徑</span>
+            <span id="floatRadius" class="font-bold text-slate-900">-- km</span>
+          </div>
+          <div>
+            <span class="text-slate-500 block">涵蓋人口數</span>
+            <span id="floatPopulation" class="font-bold text-slate-900">-- 人</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- GML 圖資載入狀態提示條 -->
+      <div id="gmlStatusToast" class="absolute top-16 left-4 z-30 sketch-box-sm px-3 py-2 text-xs font-bold bg-amber-100 text-slate-900 hidden"></div>
+    </section>
+
+    <!-- 右側區塊：ストーリー (故事)、角色線稿框與控制橫桿 (佔比約 42%) -->
+    <aside class="w-full lg:w-[42%] lg:h-[calc(100vh-70px)] flex flex-col bg-white overflow-y-auto p-4 md:p-6 gap-5">
+
+      <!-- 頂部區塊標題：ストーリー (還原第二張草圖右上角日文片假名) -->
+      <div>
+        <div class="flex items-baseline justify-between sketch-divider pb-2 mb-4">
+          <h2 class="text-2xl font-bold tracking-widest flex items-center gap-2">
+            <span>ストーリー</span>
+            <span class="text-sm font-normal text-slate-500">/ 傳說檔案與目擊者</span>
+          </h2>
+          <span id="legendCountBadge" class="text-xs font-bold px-2.5 py-1 sketch-box-sm bg-amber-50">共 6 則檔案</span>
+        </div>
+
+        <!-- 雙人/雙實體線稿頭像卡片區 (還原第二張草圖右側兩個並排人像方框) -->
+        <div class="grid grid-cols-2 gap-4 mb-4">
+          <!-- 卡片 1：傳說核心實體 -->
+          <div class="sketch-box-sm p-3 flex flex-col items-center text-center bg-stone-50">
+            <div id="avatarEntity1" class="w-20 h-24 border-2 border-slate-800 rounded-lg bg-white flex items-center justify-center mb-2 overflow-hidden">
+              <!-- 預設手繪人像 SVG -->
+              <svg viewBox="0 0 80 96" class="w-full h-full stroke-slate-800 fill-none" stroke-width="2.5" stroke-linecap="round">
+                <circle cx="40" cy="28" r="13" />
+                <path d="M22 86 C24 55, 32 45, 40 45 C48 45, 56 55, 58 86" />
+                <path d="M35 26 L37 26 M43 26 L45 26" />
+              </svg>
+            </div>
+            <span class="text-[11px] font-bold text-slate-500">核心實體 / 怪談主角</span>
+            <p id="entity1Name" class="text-sm font-bold text-slate-900 mt-0.5 truncate w-full">紅衣小女孩</p>
+          </div>
+
+          <!-- 卡片 2：目擊者/關聯群體 -->
+          <div class="sketch-box-sm p-3 flex flex-col items-center text-center bg-stone-50">
+            <div id="avatarEntity2" class="w-20 h-24 border-2 border-slate-800 rounded-lg bg-white flex items-center justify-center mb-2 overflow-hidden">
+              <svg viewBox="0 0 80 96" class="w-full h-full stroke-slate-800 fill-none" stroke-width="2.5" stroke-linecap="round">
+                <path d="M30 28 C30 16, 50 16, 50 28 C50 38, 30 38, 30 28 Z" />
+                <path d="M20 86 L34 44 L46 44 L60 86" />
+                <path d="M40 44 L40 70" stroke-dasharray="3 3"/>
+              </svg>
+            </div>
+            <span class="text-[11px] font-bold text-slate-500">主要目擊 / 影響族群</span>
+            <p id="entity2Name" class="text-sm font-bold text-slate-900 mt-0.5 truncate w-full">山區健行登山客</p>
+          </div>
+        </div>
+
+        <!-- 橫條範圍篩選器 (還原第二張草圖人像下方的長方形橫條與「地」字標記) -->
+        <div class="sketch-box-sm px-4 py-3 bg-amber-50/70">
+          <div class="flex items-center justify-between text-xs font-bold mb-1.5">
+            <span class="flex items-center gap-1">
+              <span class="px-1.5 py-0.5 border border-slate-800 rounded bg-white">地</span>
+              影響人口範圍過濾
+            </span>
+            <span id="popFilterLabel" class="text-slate-800 bg-white px-2 py-0.5 rounded border border-slate-800">顯示全部 (≥ 0 萬人)</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="text-xs font-bold text-slate-600">小</span>
+            <input id="popRangeSlider" type="range" min="0" max="80" step="5" value="0" class="sketch-slider flex-1" />
+            <span class="text-xs font-bold text-slate-600">大</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 故事清單區塊 (還原第一張草圖：左側方框頭像 + 右側 ストーリー 標題與可展開的長文折線內容) -->
+      <div class="flex-1 flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-bold text-slate-700 uppercase tracking-wider">點擊項目展開完整故事 (ストーリー)</h3>
+          <span class="text-xs text-slate-500">依影響人口排序</span>
+        </div>
+
+        <div id="storyListContainer" class="space-y-4 pb-6">
+          <!-- 由 JavaScript 動態生成故事卡片 -->
+        </div>
+      </div>
+
+    </aside>
+  </main>
+
+  <!-- 數據檢視與自訂 CSV / JSON 匯入彈窗 -->
+  <div id="dataModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4">
+    <div class="sketch-box w-full max-w-2xl p-5 md:p-6 bg-white max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between border-b-2 border-slate-800 pb-3 mb-3">
+        <h3 class="text-lg font-bold">都市傳說 CSV / JSON 數據來源</h3>
+        <button id="btnCloseModal" class="w-8 h-8 sketch-box-sm flex items-center justify-center font-bold hover:bg-red-100 cursor-pointer">✕</button>
+      </div>
+      <p class="text-xs text-slate-600 mb-2">
+        系統預設載入台灣經典都市傳說與人口影響範圍數據。您也可以直接修改下方的 <strong>CSV</strong> 或 <strong>JSON</strong> 內容並點擊「套用更新」即時重繪地圖：
+      </p>
+      <textarea id="dataTextarea" class="w-full flex-1 min-h-[240px] p-3 font-mono text-xs border-2 border-slate-800 rounded-lg bg-slate-50 focus:outline-none focus:bg-white"></textarea>
+      <div id="modalFeedback" class="text-xs font-bold text-emerald-700 mt-2 hidden"></div>
+      <div class="flex flex-wrap justify-end gap-2 mt-4">
+        <button id="btnLoadSampleCsv" class="sketch-box-sm px-3 py-1.5 text-xs font-bold bg-slate-100 hover:bg-slate-200 cursor-pointer">
+          切換顯示 CSV 格式
+        </button>
+        <button id="btnLoadSampleJson" class="sketch-box-sm px-3 py-1.5 text-xs font-bold bg-slate-100 hover:bg-slate-200 cursor-pointer">
+          切換顯示 JSON 格式
+        </button>
+        <button id="btnApplyData" class="sketch-box-sm px-4 py-1.5 text-xs font-bold bg-amber-200 hover:bg-amber-300 cursor-pointer">
+          套用並更新地圖
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * 1. 台灣都市傳說與人口範圍資料集 (JSON / CSV 雙格式支援)
+     * 對應您上傳的資料結構，包含經緯度、影響半徑(km)、預估涵蓋人口、顏色分級與完整故事
+     */
+    const defaultLegendsData = [
+      {
+        id: "legend-1",
+        title: "紅衣小女孩",
+        subtitle: "ストーリー・大坑山區靈異錄影",
+        region: "台中市北屯區（大坑風景區）",
+        lat: 24.1852,
+        lng: 120.7365,
+        radiusKm: 18,
+        population: 685000,
+        category: "high", // 對應草圖紅褐色大範圍圈
+        entity1: "身穿紅衣的短髮女孩",
+        entity2: "大坑登山健行家族",
+        avatarType: "girl",
+        summary: "1998年某家族前往台中大坑風動石登山時，攝影機意外拍到隊伍後方跟著一名面色鐵青、身穿紅衣的小女孩，隨後一名成員離奇病逝。",
+        fullStory: "1998年3月，一個家族前往台中市北屯區大坑風景區登山郊遊。當時同行者使用V8攝影機沿途拍攝，回家檢視錄影帶時卻驚恐發現，隊伍最後方竟緊跟著一名表情詭異、雙眼深邃且身穿鮮紅色衣服的小女孩。令人毛骨悚然的是，當時現場沒有任何人看見這名女孩；不久後，影片中走在小女孩前方的一名家族成員便因不明原因重病過世。此事件經靈異節目播出後轟動全台，成為台灣最具代表性的山林都市傳說，影響範圍涵蓋整個大台中山線與市區人口。"
+      },
+      {
+        id: "legend-2",
+        title: "玉山小飛俠",
+        subtitle: "ストーリー・南峰黃色雨衣怪客",
+        region: "南投縣 / 高雄市交界（玉山主峰線）",
+        lat: 23.4700,
+        lng: 120.9573,
+        radiusKm: 24,
+        population: 210000,
+        category: "medium", // 對應草圖青綠色圈
+        entity1: "戴斗笠穿黃色雨衣三人組",
+        entity2: "排雲山莊攻頂山友",
+        avatarType: "raincoat",
+        summary: "在玉山南峰與排雲山莊周邊，常有登山客在濃霧中看見三名穿著黃色小飛俠雨衣、頭戴斗笠的人影，試圖將山友引導至懸崖邊。",
+        fullStory: "「玉山小飛俠」是台灣百岳山友間流傳數十年的經典怪談。傳說在玉山主峰通往南峰的岔路口、排雲山莊附近，每當午後起大霧時，迷途的登山客往往會看見前方出現三名頭戴斗笠、身穿亮黃色雨衣的神秘人影。他們不發一語，只是靜靜站在前方揮手示意，許多山友誤以為是巡山員或前導隊伍而跟隨其後，結果卻差點走下萬丈深淵。據傳這三人是數十年前在玉山遭遇山難的登山隊員靈魂，至今仍在山霧中徘徊。"
+      },
+      {
+        id: "legend-3",
+        title: "林投姐",
+        subtitle: "ストーリー・府城古井與林投樹林",
+        region: "台南市中西區（古運河與沿海林投林）",
+        lat: 22.9922,
+        lng: 120.1951,
+        radiusKm: 15,
+        population: 780000,
+        category: "high",
+        entity1: "披頭散髮的白衣女子",
+        entity2: "負心漢與府城居民",
+        avatarType: "woman",
+        summary: "清代台南府城流傳的經典女鬼傳說，遭負心漢騙財騙色的女子在林投樹下自盡後化為厲鬼，跨海索命並守護受苦婦女。",
+        fullStory: "清朝時期，台南府城一名李姓女子因丈夫出海經商失蹤，慘遭同鄉周姓男子欺騙感情並捲走所有積蓄。李女在發現真相且愛子餓死後，悲憤之下於台南沿海的林投樹林上吊自盡。自此之後，每逢夜晚林投樹林便傳出凄厲哭聲，路人常見一名披頭散髮的女子現身。傳說林投姐甚至藉助雨傘渡海前往唐山，向負心漢索命報仇，成為台灣民間四大奇案與最具影響力的府城都市傳說。"
+      },
+      {
+        id: "legend-4",
+        title: "基隆鬼屋（林開郡洋樓）",
+        subtitle: "ストーリー・港都酒吧與火燒船傳聞",
+        region: "基隆市仁愛區（愛一路與忠一路口）",
+        lat: 25.1306,
+        lng: 121.7423,
+        radiusKm: 9,
+        population: 360000,
+        category: "medium",
+        entity1: "美軍酒吧舞女娜娜",
+        entity2: "基隆港區夜歸行人",
+        avatarType: "ghost",
+        summary: "矗立於基隆港邊的巴洛克式廢棄洋樓，流傳著美軍駐台時期舞女縱火、鬼火飄浮與無數靈異目擊事件。",
+        fullStory: "位於基隆港正對面的林開郡洋樓建於1931年，曾是基隆最繁華的地標。1950至1960年代美軍駐台期間，一樓曾出租作為美軍酒吧。坊間盛傳一名叫「娜娜」的舞女懷了美軍軍官的孩子，卻遭對方無情拋棄，悲憤之下在酒吧內潑汽油點火，導致多人葬身火海。此後洋樓年久失修，夜晚常有路人聲稱在二、三樓窗邊看見綠色鬼火與人影晃動，被網友封為「台灣四大鬼屋」之首。"
+      },
+      {
+        id: "legend-5",
+        title: "嘉明湖外星人",
+        subtitle: "ストーリー・天使的眼淚巨大人影",
+        region: "台東縣海端鄉（嘉明湖國家步道）",
+        lat: 23.2931,
+        lng: 121.0342,
+        radiusKm: 14,
+        population: 65000,
+        category: "low", // 對應草圖淡藍色小區塊
+        entity1: "透明薄膜狀高大類人生物",
+        entity2: "巡山員與高山攝影師",
+        avatarType: "alien",
+        summary: "2011年警員在嘉明湖畔拍攝風景時，鏡頭意外捕捉到一個身形高大、頭部呈圓弧狀且手指有蹼的半透明神秘生物。",
+        fullStory: "位於海拔3,310公尺的台東嘉明湖有「天使的眼淚」美稱。2011年5月，一名玉山國家公園警察隊員在執行巡邏任務時，使用iPhone拍攝嘉明湖山脊線風景，下山放大檢視照片時，赫然發現遠方山稜線上行走著一個身高超過兩公尺、身軀呈半透明灰白色、頭部圓潤且手部看似有蹼的神秘生物。該照片經台灣飛碟學會與專家鑑定無修圖痕跡，引發全台對中央山脈地底基地與外星文明的熱烈討論。"
+      },
+      {
+        id: "legend-6",
+        title: "人面魚（嘉義蘭潭傳說）",
+        subtitle: "ストーリー・魚肉好吃嗎",
+        region: "嘉義市東區（蘭潭水庫與八掌溪）",
+        lat: 23.4815,
+        lng: 120.4856,
+        radiusKm: 12,
+        population: 265000,
+        category: "medium",
+        entity1: "浮現老婦臉孔的吳郭魚",
+        entity2: "夜間垂釣客與烤魚群眾",
+        avatarType: "fish",
+        summary: "1990年代轟動全台的靈異照片事件，釣客在嘉義蘭潭釣起大魚並烘烤時，魚身竟浮現人臉並開口詢問「魚肉好吃嗎？」。",
+        fullStory: "1990年代中期，一則來自嘉義蘭潭水庫（另一說為高雄岡山溪流）的怪談傳遍台灣大街小巷。一群年輕人趁夜前往水庫邊垂釣並就地生火烤魚，正當準備享用烤吳郭魚時，火光中竟聽見低沉的老婦人聲音問道：「魚肉好吃嗎？」眾人低頭一看，烤魚的魚鰓與魚身紋路竟扭曲成一張清晰的人臉，拍下的照片在靈異雜誌與新聞媒體上瘋傳，至今仍是嘉義地區最著名的水岸都市傳說。"
+      }
+    ];
+
+    // 全域狀態管理
+    let legendsData = [...defaultLegendsData];
+    let selectedLegendId = null;
+    let minPopFilter = 0; // 單位：萬人
+    let mapInstance = null;
+    let mapLayersGroup = null;
+    let currentBaseLayer = null;
+    let countyBorderLayer = null;
+
+    // 顏色配置 (還原第二張草圖水彩暈染風格：綠、藍、紅褐)
+    const categoryStyles = {
+      high: {
+        fill: "#b85d5d",     // 紅褐色 (高人口波及)
+        stroke: "#5c2424",
+        badgeBg: "bg-rose-200",
+        label: "高人口波及"
+      },
+      medium: {
+        fill: "#6ea193",     // 青綠色 (中人口波及)
+        stroke: "#26473e",
+        badgeBg: "bg-emerald-200",
+        label: "中人口波及"
+      },
+      low: {
+        fill: "#7c9ec2",     // 灰藍色 (區域性波及)
+        stroke: "#2b425c",
+        badgeBg: "bg-sky-200",
+        label: "區域性波及"
+      }
+    };
+
+    // 手繪風格角色頭像 SVG 產生器 (還原草圖方框內線稿小人)
+    function getSketchAvatarSVG(type) {
+      const avatars = {
+        girl: `
+          <svg viewBox="0 0 80 96" class="w-full h-full stroke-slate-800 fill-none" stroke-width="2.5" stroke-linecap="round">
+            <path d="M24 34 C22 14, 58 14, 56 34 L60 56 L20 56 Z" fill="#fee2e2"/>
+            <circle cx="40" cy="30" r="11" fill="#ffffff"/>
+            <path d="M35 29 L37 29 M43 29 L45 29" />
+            <path d="M26 88 L33 56 L47 56 L54 88" fill="#fca5a5"/>
+          </svg>`,
+        raincoat: `
+          <svg viewBox="0 0 80 96" class="w-full h-full stroke-slate-800 fill-none" stroke-width="2.5" stroke-linecap="round">
+            <path d="M16 32 L40 16 L64 32 Z" fill="#fef08a"/>
+            <circle cx="40" cy="38" r="10" fill="#ffffff"/>
+            <path d="M22 88 L30 48 L50 48 L58 88 Z" fill="#fef08a"/>
+          </svg>`,
+        woman: `
+          <svg viewBox="0 0 80 96" class="w-full h-full stroke-slate-800 fill-none" stroke-width="2.5" stroke-linecap="round">
+            <path d="M26 24 C22 45, 20 65, 24 80 M54 24 C58 45, 60 65, 56 80" />
+            <circle cx="40" cy="28" r="11" fill="#ffffff"/>
+            <path d="M28 88 L35 44 L45 44 L52 88" fill="#f1f5f9"/>
+          </svg>`,
+        ghost: `
+          <svg viewBox="0 0 80 96" class="w-full h-full stroke-slate-800 fill-none" stroke-width="2.5" stroke-linecap="round">
+            <path d="M24 82 L24 38 C24 20, 56 20, 56 38 L56 82 L48 74 L40 82 L32 74 Z" fill="#e2e8f0"/>
+            <circle cx="34" cy="38" r="2.5" fill="#1e293b"/>
+            <circle cx="46" cy="38" r="2.5" fill="#1e293b"/>
+          </svg>`,
+        alien: `
+          <svg viewBox="0 0 80 96" class="w-full h-full stroke-slate-800 fill-none" stroke-width="2.5" stroke-linecap="round">
+            <path d="M28 28 C28 14, 52 14, 52 28 C52 40, 44 46, 40 46 C36 46, 28 40, 28 28 Z" fill="#e0f2fe"/>
+            <ellipse cx="34" cy="29" rx="3" ry="5" transform="rotate(-15 34 29)" fill="#1e293b"/>
+            <ellipse cx="46" cy="29" rx="3" ry="5" transform="rotate(15 46 29)" fill="#1e293b"/>
+            <path d="M24 88 L34 48 L46 48 L56 88" fill="#bae6fd"/>
+          </svg>`,
+        fish: `
+          <svg viewBox="0 0 80 96" class="w-full h-full stroke-slate-800 fill-none" stroke-width="2.5" stroke-linecap="round">
+            <path d="M16 48 C28 28, 52 28, 62 48 C52 68, 28 68, 16 48 Z" fill="#ccfbf1"/>
+            <path d="M62 48 L74 36 L74 60 Z" fill="#99f6e4"/>
+            <circle cx="28" cy="44" r="3" fill="#1e293b"/>
+            <path d="M22 52 Q28 56 34 52" />
+          </svg>`
+      };
+      return avatars[type] || avatars.girl;
+    }
+
+    // 初始化 Leaflet 台灣地圖 (支援真實市區道路、縣市界線與多底圖切換)
+    function initMap() {
+      mapInstance = L.map('taiwanMap', {
+        center: [23.75, 120.95],
+        zoom: 8,
+        minZoom: 7,
+        maxZoom: 18,
+        zoomControl: false
+      });
+
+      // 將縮放控制項放在右上角
+      L.control.zoom({ position: 'topright' }).addTo(mapInstance);
+
+      // 預設載入詳細街道道路底圖 (含市區道路、國道、河川與城鎮名稱)
+      switchMapStyle('street');
+
+      // 載入真實台灣縣市行政區邊界 GeoJSON (若網路受限則自動退回內建輪廓)
+      fetch('https://raw.githubusercontent.com/g0v/twgeojson/master/json/twCounty2010.geo.json')
+        .then(res => {
+          if (!res.ok) throw new Error('縣市界線載入失敗');
+          return res.json();
+        })
+        .then(countyGeoData => {
+          countyBorderLayer = L.geoJSON(countyGeoData, {
+            style: {
+              color: '#334155',      // 縣市界線深灰藍
+              weight: 1.8,
+              dashArray: '4, 4',     // 行政區虛線邊界
+              fillColor: 'transparent',
+              fillOpacity: 0
+            },
+            onEachFeature: (feature, layer) => {
+              const countyName = feature.properties.COUNTYNAME || feature.properties.name || '';
+              if (countyName) {
+                layer.bindTooltip(countyName, {
+                  permanent: false,
+                  direction: 'center',
+                  className: 'text-[11px] font-bold bg-white/90 px-1.5 py-0.5 border border-slate-700 rounded'
+                });
+              }
+            }
+          }).addTo(mapInstance);
+          // 確保縣市界線在影響範圍圈下方
+          countyBorderLayer.bringToBack();
+        })
+        .catch(() => {
+          // 離線備援：內建台灣本島與離島向量輪廓
+          const fallbackTaiwanGeoJSON = {
+            "type": "FeatureCollection",
+            "features": [
+              {
+                "type": "Feature",
+                "properties": { "name": "台灣本島" },
+                "geometry": {
+                  "type": "Polygon",
+                  "coordinates": [[
+                    [121.53, 25.30], [121.68, 25.22], [121.92, 25.13], [122.00, 25.01],
+                    [121.86, 24.85], [121.83, 24.60], [121.75, 24.33], [121.65, 24.12],
+                    [121.62, 23.97], [121.55, 23.72], [121.42, 23.35], [121.33, 23.05],
+                    [121.16, 22.75], [121.02, 22.52], [120.90, 22.25], [120.86, 21.95],
+                    [120.85, 21.90], [120.75, 21.93], [120.69, 22.05], [120.62, 22.28],
+                    [120.43, 22.47], [120.26, 22.62], [120.18, 22.85], [120.06, 23.05],
+                    [120.04, 23.25], [120.13, 23.52], [120.16, 23.78], [120.25, 24.02],
+                    [120.42, 24.22], [120.55, 24.45], [120.68, 24.68], [120.92, 24.85],
+                    [121.10, 25.05], [121.28, 25.16], [121.42, 25.25], [121.53, 25.30]
+                  ]]
+                }
+              }
+            ]
+          };
+          L.geoJSON(fallbackTaiwanGeoJSON, {
+            style: { color: '#1e293b', weight: 2.5, fillColor: 'transparent', fillOpacity: 0 }
+          }).addTo(mapInstance);
+        });
+
+      mapLayersGroup = L.layerGroup().addTo(mapInstance);
+      renderAll();
+    }
+
+    // 切換底圖風格 (街道道路 / 素描手繪 / 衛星地形)
+    function switchMapStyle(mode) {
+      if (!mapInstance) return;
+      if (currentBaseLayer) {
+        mapInstance.removeLayer(currentBaseLayer);
+      }
+
+      const tilePane = mapInstance.getPane('tilePane');
+      if (tilePane) {
+        tilePane.classList.remove('sketch-filter');
+      }
+
+      // 更新按鈕高亮狀態
+      const btnIds = { street: 'btnLayerStreet', sketch: 'btnLayerSketch', satellite: 'btnLayerSat' };
+      Object.entries(btnIds).forEach(([key, id]) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (key === mode) {
+          el.className = 'px-2.5 py-1 text-xs font-bold rounded bg-slate-800 text-white cursor-pointer transition';
+        } else {
+          el.className = 'px-2.5 py-1 text-xs font-bold rounded hover:bg-slate-200 text-slate-800 cursor-pointer transition';
+        }
+      });
+
+      if (mode === 'street') {
+        // OpenStreetMap 詳細市區道路圖 (類似 Google Maps 預設街道圖)
+        currentBaseLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '&copy; OpenStreetMap 貢獻者 | 台灣縣市與街道地圖',
+          maxZoom: 19
+        }).addTo(mapInstance);
+      } else if (mode === 'sketch') {
+        // 素描手繪風格道路圖 (保留所有道路與地名，並套用素描濾鏡)
+        currentBaseLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '&copy; OpenStreetMap 貢獻者 | 手繪素描模式',
+          maxZoom: 19
+        }).addTo(mapInstance);
+        if (tilePane) tilePane.classList.add('sketch-filter');
+      } else if (mode === 'satellite') {
+        // Esri 高解析衛星地形圖 (適合檢視山區靈異地點地形)
+        currentBaseLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+          attribution: '&copy; Esri World Imagery',
+          maxZoom: 18
+        }).addTo(mapInstance);
+      }
+
+      currentBaseLayer.bringToBack();
+    }
+
+    // 渲染地圖上的都市傳說影響範圍圈
+    function renderMapCircles(filteredData) {
+      if (!mapLayersGroup) return;
+      mapLayersGroup.clearLayers();
+
+      filteredData.forEach(item => {
+        const style = categoryStyles[item.category] || categoryStyles.medium;
+        const isSelected = item.id === selectedLegendId;
+
+        // 1. 外圍暈染範圍圈 (模擬水彩/草圖色塊)
+        const auraCircle = L.circle([item.lat, item.lng], {
+          radius: item.radiusKm * 1000,
+          color: style.stroke,
+          weight: isSelected ? 3.5 : 2,
+          dashArray: isSelected ? null : '6, 6',
+          fillColor: style.fill,
+          fillOpacity: isSelected ? 0.55 : 0.36
+        });
+
+        // 2. 中心手繪風格標記點 (模擬草圖中的人像圈點)
+        const markerIcon = L.divIcon({
+          className: 'custom-sketch-marker',
+          html: `
+            <div style="
+              width: ${isSelected ? '34px' : '26px'};
+              height: ${isSelected ? '34px' : '26px'};
+              background: #ffffff;
+              border: 2.5px solid #1e293b;
+              border-radius: 50%;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              box-shadow: 2px 2px 0px #1e293b;
+              font-size: ${isSelected ? '16px' : '13px'};
+              transition: all 0.2s ease;
+              cursor: pointer;
+            ">
+              👁️
+            </div>
+          `,
+          iconSize: [30, 30],
+          iconAnchor: [15, 15]
+        });
+
+        const centerMarker = L.marker([item.lat, item.lng], { icon: markerIcon });
+
+        // 綁定點擊事件
+        const onSelect = () => selectLegend(item.id, true);
+        auraCircle.on('click', onSelect);
+        centerMarker.on('click', onSelect);
+
+        // 懸停提示
+        auraCircle.bindTooltip(`<strong>${item.title}</strong><br/>影響約 ${(item.population / 10000).toFixed(1)} 萬人`, {
+          direction: 'top',
+          className: 'font-sans text-xs'
+        });
+
+        auraCircle.addTo(mapLayersGroup);
+        centerMarker.addTo(mapLayersGroup);
+      });
+    }
+
+    // 渲染右側 ストーリー (故事列表) - 還原第一張草圖結構
+    function renderStoryList(filteredData) {
+      const container = document.getElementById('storyListContainer');
+      const countBadge = document.getElementById('legendCountBadge');
+      countBadge.textContent = `共 ${filteredData.length} 則檔案`;
+
+      if (filteredData.length === 0) {
+        container.innerHTML = `
+          <div class="sketch-box-sm p-6 text-center text-slate-500 text-sm">
+            目前篩選條件下沒有符合的都市傳說，請調低左側人口範圍滑桿。
+          </div>
+        `;
+        return;
+      }
+
+      // 依影響人口由多到少排序
+      const sorted = [...filteredData].sort((a, b) => b.population - a.population);
+
+      container.innerHTML = sorted.map(item => {
+        const isSelected = item.id === selectedLegendId;
+        const style = categoryStyles[item.category] || categoryStyles.medium;
+        const popWan = (item.population / 10000).toFixed(1);
+
+        return `
+          <article 
+            onclick="selectLegend('${item.id}', true)"
+            class="sketch-box p-3.5 cursor-pointer transition-all ${isSelected ? 'bg-amber-50/90 ring-2 ring-slate-800' : 'bg-white hover:bg-stone-50'}"
+          >
+            <!-- 上半部：左側方框頭像 + 右側標題與摘要線條 (呼應第一張草圖) -->
+            <div class="flex items-start gap-3.5">
+              <!-- 左側手繪人物方框 -->
+              <div class="w-16 h-20 shrink-0 border-2 border-slate-800 rounded-lg bg-white p-1 flex items-center justify-center shadow-[2px_2px_0px_#1e293b]">
+                ${getSketchAvatarSVG(item.avatarType)}
+              </div>
+
+              <!-- 右側標題與摘要 -->
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <span class="text-[11px] font-bold tracking-widest text-slate-500 uppercase">ストーリー</span>
+                  <span class="text-[11px] font-bold px-2 py-0.5 rounded-full border border-slate-800 ${style.badgeBg}">
+                    約 ${popWan} 萬人
+                  </span>
+                </div>
+                <h4 class="text-base font-bold text-slate-900 border-b-2 border-slate-800 pb-1 mb-1.5 flex items-center justify-between">
+                  <span>${item.title}</span>
+                  <span class="text-xs font-normal text-slate-600">${isSelected ? '▲ 收合' : '▼ 展開'}</span>
+                </h4>
+                <p class="text-xs text-slate-600 line-clamp-2 leading-relaxed">
+                  ${item.summary}
+                </p>
+              </div>
+            </div>
+
+            <!-- 下半部：點擊展開的完整故事段落 (呼應第一張草圖第三列下方的長段文字波浪線) -->
+            ${isSelected ? `
+              <div class="mt-3 pt-3 border-t-2 border-dashed border-slate-400 text-xs text-slate-800 space-y-2 animate-fadeIn">
+                <div class="flex flex-wrap gap-2 text-[11px] font-bold">
+                  <span class="px-2 py-0.5 bg-slate-200 rounded">📍 ${item.region}</span>
+                  <span class="px-2 py-0.5 bg-slate-200 rounded">⭕ 半徑 ${item.radiusKm} km</span>
+                </div>
+                <p class="leading-relaxed text-[13px] bg-white p-3 rounded-lg border border-slate-300">
+                  ${item.fullStory}
+                </p>
+              </div>
+            ` : ''}
+          </article>
+        `;
+      }).join('');
+    }
+
+    // 選取特定都市傳說並連動地圖與右側面板
+    function selectLegend(id, flyToMap = false) {
+      // 若點擊已展開的項目則維持選取或切換
+      selectedLegendId = id;
+      const item = legendsData.find(d => d.id === id);
+      if (!item) return;
+
+      const style = categoryStyles[item.category] || categoryStyles.medium;
+
+      // 1. 更新地圖上的浮動資訊小框
+      document.getElementById('floatRegionTag').textContent = item.region;
+      document.getElementById('floatTitle').textContent = item.title;
+      document.getElementById('floatSummary').textContent = item.summary;
+      document.getElementById('floatRadius').textContent = `${item.radiusKm} 公里`;
+      document.getElementById('floatPopulation').textContent = `${item.population.toLocaleString()} 人`;
+
+      const badge = document.getElementById('floatColorBadge');
+      badge.className = `w-6 h-6 rounded-full border-2 border-slate-800 shrink-0 ${style.badgeBg}`;
+
+      // 2. 更新右側雙人線稿頭像卡片
+      document.getElementById('avatarEntity1').innerHTML = getSketchAvatarSVG(item.avatarType);
+      document.getElementById('entity1Name').textContent = item.entity1;
+      document.getElementById('entity2Name').textContent = item.entity2;
+
+      // 3. 地圖飛躍聚焦
+      if (flyToMap && mapInstance) {
+        mapInstance.flyTo([item.lat, item.lng], 10, { duration: 0.8 });
+      }
+
+      renderAll();
+    }
+
+    // 統一重新渲染地圖與清單
+    function renderAll() {
+      const filtered = legendsData.filter(item => (item.population / 10000) >= minPopFilter);
+      renderMapCircles(filtered);
+      renderStoryList(filtered);
+    }
+
+    // CSV 與 JSON 轉換與解析工具
+    function dataToCSV(data) {
+      const headers = ['id', 'title', 'region', 'lat', 'lng', 'radiusKm', 'population', 'category', 'entity1', 'entity2', 'avatarType', 'summary', 'fullStory'];
+      const rows = data.map(obj => headers.map(h => `"${String(obj[h] || '').replace(/"/g, '""')}"`).join(','));
+      return [headers.join(','), ...rows].join('\n');
+    }
+
+    function parseCSV(csvText) {
+      const lines = csvText.trim().split(/\r?\n/);
+      if (lines.length < 2) throw new Error("CSV 內容不足");
+      const headers = lines[0].split(',').map(h => h.replace(/^"|"$/g, '').trim());
+      const result = [];
+
+      for (let i = 1; i < lines.length; i++) {
+        // 簡易支援引號內逗號的正規拆解
+        const matches = lines[i].match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g);
+        if (!matches) continue;
+        const obj = {};
+        headers.forEach((h, idx) => {
+          let val = (matches[idx] || '').replace(/^"|"$/g, '').replace(/""/g, '"');
+          if (['lat', 'lng', 'radiusKm', 'population'].includes(h)) {
+            val = parseFloat(val) || 0;
+          }
+          obj[h] = val;
+        });
+        if (!obj.id) obj.id = `custom-${i}`;
+        result.push(obj);
+      }
+      return result;
+    }
+
+    /**
+     * 內政部 COUNTY_MOI_1140318.gml / .zip 解析引擎
+     * 將 GML 中的 Polygon / MultiSurface 經緯度轉為標準 GeoJSON 並貼合真實地圖座標
+     */
+    function parseMOIGmlToGeoJSON(gmlText) {
+      const parser = new DOMParser();
+      const xmlDoc = parser.parseFromString(gmlText, 'text/xml');
+      const parserError = xmlDoc.getElementsByTagName('parsererror');
+      if (parserError.length > 0) {
+        throw new Error('GML XML 格式解析失敗');
+      }
+
+      // 取得所有縣市 featureMember
+      const members = Array.from(xmlDoc.getElementsByTagNameNS('*', 'featureMember'));
+      const features = [];
+
+      members.forEach(member => {
+        const nameEl = member.getElementsByTagNameNS('*', 'COUNTYNAME')[0] ||
+                       member.getElementsByTagNameNS('*', 'COUNTYENG')[0];
+        const countyName = nameEl ? nameEl.textContent.trim() : '未知縣市';
+        const polygons = Array.from(member.getElementsByTagNameNS('*', 'Polygon'));
+        const multiCoords = [];
+
+        polygons.forEach(poly => {
+          const rings = [];
+          const exterior = poly.getElementsByTagNameNS('*', 'exterior')[0];
+          const interiors = Array.from(poly.getElementsByTagNameNS('*', 'interior'));
+
+          const parsePosList = (container) => {
+            if (!container) return null;
+            const posListEl = container.getElementsByTagNameNS('*', 'posList')[0];
+            if (!posListEl) return null;
+            const nums = posListEl.textContent.trim().split(/\s+/).map(Number);
+            if (nums.length < 6) return null;
+            const coords = [];
+            // GML 常見為 [lat, lng] 或 [lng, lat]，台灣經度約 118~123、緯度約 21~26
+            const isLatFirst = nums[0] < 35 && nums[1] > 100;
+            for (let i = 0; i < nums.length - 1; i += 2) {
+              const a = nums[i];
+              const b = nums[i + 1];
+              if (Number.isNaN(a) || Number.isNaN(b)) continue;
+              coords.push(isLatFirst ? [b, a] : [a, b]);
+            }
+            return coords.length >= 3 ? coords : null;
+          };
+
+          const extCoords = parsePosList(exterior);
+          if (extCoords) {
+            rings.push(extCoords);
+            interiors.forEach(intr => {
+              const intCoords = parsePosList(intr);
+              if (intCoords) rings.push(intCoords);
+            });
+            multiCoords.push(rings);
+          }
+        });
+
+        if (multiCoords.length > 0) {
+          features.push({
+            type: 'Feature',
+            properties: { COUNTYNAME: countyName },
+            geometry: multiCoords.length === 1
+              ? { type: 'Polygon', coordinates: multiCoords[0] }
+              : { type: 'MultiPolygon', coordinates: multiCoords }
+          });
+        }
+      });
+
+      return { type: 'FeatureCollection', features };
+    }
+
+    function showGmlToast(msg, isError = false) {
+      const toast = document.getElementById('gmlStatusToast');
+      if (!toast) return;
+      toast.textContent = msg;
+      toast.className = `absolute top-16 left-4 z-30 sketch-box-sm px-3 py-2 text-xs font-bold ${isError ? 'bg-rose-200 text-rose-900' : 'bg-emerald-100 text-slate-900'}`;
+      setTimeout(() => toast.classList.add('hidden'), 5000);
+    }
+
+    async function handleMOIFileUpload(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+
+      showGmlToast(`⏳ 正在解析 ${file.name} ...`);
+      try {
+        let gmlText = '';
+        if (file.name.toLowerCase().endsWith('.zip')) {
+          if (typeof JSZip === 'undefined') throw new Error('JSZip 元件尚未載入完成');
+          const zip = await JSZip.loadAsync(file);
+          const gmlFileName = Object.keys(zip.files).find(n => n.toLowerCase().endsWith('.gml') || n.toLowerCase().endsWith('.xml'));
+          if (!gmlFileName) throw new Error('壓縮檔內找不到 .gml 檔案');
+          gmlText = await zip.files[gmlFileName].async('text');
+        } else {
+          gmlText = await file.text();
+        }
+
+        const geojson = parseMOIGmlToGeoJSON(gmlText);
+        if (!geojson.features.length) {
+          throw new Error('未在 GML 中偵測到有效的台灣縣市座標');
+        }
+
+        // 移除舊的縣市界線並套用內政部官方 COUNTY_MOI_1140318 圖資
+        if (countyBorderLayer) {
+          mapInstance.removeLayer(countyBorderLayer);
+        }
+        countyBorderLayer = L.geoJSON(geojson, {
+          style: {
+            color: '#1e293b',
+            weight: 2,
+            fillColor: '#f8fafc',
+            fillOpacity: 0.28
+          },
+          onEachFeature: (feature, layer) => {
+            const name = feature.properties.COUNTYNAME || '';
+            if (name) {
+              layer.bindTooltip(name, {
+                permanent: false,
+                direction: 'center',
+                className: 'text-[11px] font-bold bg-white/95 px-1.5 py-0.5 border border-slate-800 rounded'
+              });
+            }
+          }
+        }).addTo(mapInstance);
+        countyBorderLayer.bringToBack();
+        if (currentBaseLayer) currentBaseLayer.bringToBack();
+
+        showGmlToast(`✅ 已成功載入內政部官方圖資：共 ${geojson.features.length} 個縣市界線`);
+      } catch (err) {
+        showGmlToast(`❌ 圖資載入失敗：${err.message}`, true);
+      } finally {
+        event.target.value = '';
+      }
+    }
+
+    // 綁定 UI 事件
+    window.addEventListener('DOMContentLoaded', () => {
+      initMap();
+
+      // 綁定內政部 COUNTY_MOI ZIP/GML 上傳事件
+      const gmlInput = document.getElementById('gmlFileInput');
+      if (gmlInput) {
+        gmlInput.addEventListener('change', handleMOIFileUpload);
+      }
+
+      // 預設選取第一筆「紅衣小女孩」讓畫面一開啟就有豐富資訊
+      setTimeout(() => selectLegend('legend-1', false), 300);
+
+      // 人口範圍滑桿事件
+      const slider = document.getElementById('popRangeSlider');
+      const popLabel = document.getElementById('popFilterLabel');
+      slider.addEventListener('input', (e) => {
+        minPopFilter = Number(e.target.value);
+        popLabel.textContent = minPopFilter === 0 ? '顯示全部 (≥ 0 萬人)' : `篩選 ≥ ${minPopFilter} 萬人`;
+        renderAll();
+      });
+
+      // 重置地圖視角按鈕
+      document.getElementById('btnResetMap').addEventListener('click', () => {
+        if (mapInstance) {
+          mapInstance.flyTo([23.75, 120.95], 8, { duration: 0.8 });
+        }
+      });
+
+      // 數據 Modal 開關與格式切換
+      const modal = document.getElementById('dataModal');
+      const textarea = document.getElementById('dataTextarea');
+      const feedback = document.getElementById('modalFeedback');
+
+      document.getElementById('btnToggleDataModal').addEventListener('click', () => {
+        textarea.value = JSON.stringify(legendsData, null, 2);
+        feedback.classList.add('hidden');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      });
+
+      document.getElementById('btnCloseModal').addEventListener('click', () => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      });
+
+      document.getElementById('btnLoadSampleCsv').addEventListener('click', () => {
+        textarea.value = dataToCSV(legendsData);
+      });
+
+      document.getElementById('btnLoadSampleJson').addEventListener('click', () => {
+        textarea.value = JSON.stringify(legendsData, null, 2);
+      });
+
+      document.getElementById('btnApplyData').addEventListener('click', () => {
+        const raw = textarea.value.trim();
+        try {
+          let parsed;
+          if (raw.startsWith('[') || raw.startsWith('{')) {
+            parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed)) parsed = [parsed];
+          } else {
+            parsed = parseCSV(raw);
+          }
+          if (parsed && parsed.length > 0) {
+            legendsData = parsed;
+            selectLegend(legendsData[0].id, true);
+            feedback.textContent = `✅ 成功載入 ${legendsData.length} 筆台灣都市傳說數據！`;
+            feedback.className = 'text-xs font-bold text-emerald-700 mt-2 block';
+            setTimeout(() => {
+              modal.classList.add('hidden');
+              modal.classList.remove('flex');
+            }, 800);
+          }
+        } catch (err) {
+          feedback.textContent = `❌ 格式解析失敗，請確認 JSON 或 CSV 語法正確：${err.message}`;
+          feedback.className = 'text-xs font-bold text-rose-600 mt-2 block';
+        }
+      });
+    });
+  </script>
+</body>
+</html>
